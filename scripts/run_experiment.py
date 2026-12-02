@@ -19,8 +19,6 @@ from src.simulation.runner import run_simulation
 from src.topology.elevator import build_elevator_topology
 
 
-# ─────────────────────────── argument parsing ────────────────────────────────
-
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--exp",    choices=["e1","e2","e3","e4"], required=True)
@@ -46,8 +44,6 @@ def parse_args():
     return p.parse_args()
 
 
-# ─────────────────────────── data loading ────────────────────────────────────
-
 def load_data(task: str, n_nodes: int, shards: int, batch_size: int, seed: int, data_dir: str):
     if task == "mnist":
         from src.data.mnist_loader import make_noniid_mnist
@@ -65,8 +61,6 @@ def load_data(task: str, n_nodes: int, shards: int, batch_size: int, seed: int, 
         raise ValueError(f"Unknown task: {task}")
 
 
-# ─────────────────────────── model factory ───────────────────────────────────
-
 def make_model(task: str):
     if task == "mnist":
         from src.model.lenet5 import LeNet5
@@ -78,12 +72,8 @@ def make_model(task: str):
         raise ValueError(f"Unknown task: {task}")
 
 
-# ─────────────────────────── topology / node setup ───────────────────────────
-
 def build_nodes(n_nodes, n_hubs, node_loaders, task, lr, device, hub_local_epochs=0):
     model_fn = lambda: make_model(task)
-
-    # First n_hubs node IDs are hubs
     hub_ids = list(range(n_hubs))
     hubs = [
         HealHub(i, model_fn(), node_loaders[i], lr=lr, device=device,
@@ -101,17 +91,13 @@ def build_ring(n_nodes):
     return nx.cycle_graph(n_nodes)
 
 
-# ─────────────────────────── failure schedules ───────────────────────────────
-
 def make_failure_schedule(exp: str, n_nodes: int, n_hubs: int, seed: int):
-    """Return dict: {cycle: fn(clients, hubs, hub_ids, G) -> (clients, hubs, hub_ids, G)}"""
     rng = random.Random(seed)
 
     if exp == "e1":
         return {}
 
     if exp == "e2":
-        # 20% random crash at cycle 100
         def crash_20pct(clients, hubs, hub_ids, G):
             all_c = clients + hubs
             n_crash = max(1, int(0.2 * len(all_c)))
@@ -128,9 +114,7 @@ def make_failure_schedule(exp: str, n_nodes: int, n_hubs: int, seed: int):
         return {100: crash_20pct}
 
     if exp == "e3":
-        # All hubs crash at cycle 100, trigger re-election
         def crash_all_hubs(clients, hubs, hub_ids, G):
-            # Elect new hubs from surviving clients (lowest-id first)
             n_new_hubs = len(hubs)
             hub_le = hubs[0].hub_local_epochs if hubs else 0
             new_hubs = []
@@ -149,7 +133,6 @@ def make_failure_schedule(exp: str, n_nodes: int, n_hubs: int, seed: int):
         return {100: crash_all_hubs}
 
     if exp == "e4":
-        # 10% churn every 50 cycles: crash + rejoin
         schedule = {}
         def make_churn(cycle_seed):
             r = random.Random(cycle_seed)
@@ -170,8 +153,6 @@ def make_failure_schedule(exp: str, n_nodes: int, n_hubs: int, seed: int):
     raise ValueError(f"Unknown exp: {exp}")
 
 
-# ─────────────────────────── FL (FedAvg) baseline ────────────────────────────
-
 def run_fl(
     n_cycles: int,
     clients: list,
@@ -181,7 +162,6 @@ def run_fl(
     local_epochs: int = 1,
     failure_schedule: dict = None,
 ):
-    """Centralised FedAvg — server averages all clients every round."""
     from src.evaluation.metrics import evaluate_model
 
     os.makedirs(ckpt_dir, exist_ok=True)
@@ -210,13 +190,10 @@ def run_fl(
             print(f"  [stop] all clients crashed at cycle {cycle}, ending early")
             break
 
-        # All clients train locally
         states = [c.train_local(epochs=local_epochs) for c in clients]
-        # Server aggregates (equal weights)
         avg_sd = {}
         for key in states[0]:
             avg_sd[key] = torch.stack([s[key].float() for s in states]).mean(0)
-        # Broadcast back
         for c in clients:
             c.model.load_state_dict(avg_sd)
 
@@ -238,10 +215,7 @@ def run_fl(
     return history
 
 
-# ─────────────────────────── Epidemic Learning ───────────────────────────────
-
 def run_epidemic_cycle(clients: list, local_epochs: int = 1, ring: nx.Graph = None) -> None:
-    """Push-pull epidemic: each node exchanges with a random peer (or ring neighbor)."""
     local_models = {c.id: c.train_local(epochs=local_epochs) for c in clients}
     alive = list(clients)
 
@@ -263,7 +237,60 @@ def run_epidemic_cycle(clients: list, local_epochs: int = 1, ring: nx.Graph = No
             partner.model.load_state_dict(avg_sd)
 
 
-# ─────────────────────────── main ────────────────────────────────────────────
+def _run_generic(
+    condition: str,
+    n_cycles: int,
+    clients: list,
+    test_loader,
+    eval_every: int,
+    ckpt_dir: str,
+    local_epochs: int,
+    failure_schedule: dict,
+    ring,
+):
+    from src.evaluation.metrics import evaluate_all
+
+    os.makedirs(ckpt_dir, exist_ok=True)
+    ckpt_path = os.path.join(ckpt_dir, "ckpt.pt")
+
+    start_cycle = 0
+    history = []
+    if os.path.exists(ckpt_path):
+        ckpt = torch.load(ckpt_path, map_location="cpu")
+        for c in clients:
+            if c.id in ckpt["node_states"]:
+                c.model.load_state_dict(ckpt["node_states"][c.id])
+        start_cycle = ckpt["cycle"] + 1
+        history = ckpt["history"]
+        print(f"  [resume] {condition} from cycle {start_cycle}")
+
+    t0 = time.time()
+    for cycle in range(start_cycle, n_cycles):
+        if failure_schedule and cycle in failure_schedule:
+            dummy_hubs = []
+            dummy_hub_ids = []
+            import networkx as nx_local
+            clients, dummy_hubs, dummy_hub_ids, _ = failure_schedule[cycle](
+                clients, dummy_hubs, dummy_hub_ids, nx_local.Graph()
+            )
+
+        run_epidemic_cycle(clients, local_epochs=local_epochs, ring=ring)
+
+        if cycle % eval_every == 0:
+            acc = evaluate_all(clients, test_loader)
+            elapsed = time.time() - t0
+            cycles_done = cycle - start_cycle + 1
+            eta = (elapsed / cycles_done) * (n_cycles - cycle - 1)
+            print(f"  cycle={cycle:4d} | {condition:14s} | acc={acc:.4f} | "
+                  f"alive={len(clients)} | eta={eta/60:.1f}m")
+            history.append((cycle, acc))
+            torch.save({
+                "cycle": cycle, "history": history,
+                "node_states": {c.id: c.get_state() for c in clients},
+            }, ckpt_path)
+
+    return history
+
 
 def main():
     args = parse_args()
@@ -282,28 +309,23 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"device={device}  exp={args.exp}  algo={args.algo}  task={args.task}")
 
-    # ── data ──────────────────────────────────────────────────────────────────
     print("Loading data...")
     node_loaders, test_loader = load_data(
         args.task, args.n_nodes, args.shards,
         args.batch_size, args.seed, args.data_dir,
     )
 
-    # ── nodes ─────────────────────────────────────────────────────────────────
     print("Building nodes...")
     clients, hubs, hub_ids = build_nodes(
         args.n_nodes, args.n_hubs, node_loaders, args.task, args.lr, device,
         hub_local_epochs=args.hub_local_epochs,
     )
 
-    # ── topology ──────────────────────────────────────────────────────────────
     G, _ = build_elevator_topology(args.n_nodes, args.n_hubs, seed=args.seed)
     ring = build_ring(args.n_nodes)
 
-    # ── failure schedule ──────────────────────────────────────────────────────
     failure_schedule = make_failure_schedule(args.exp, args.n_nodes, args.n_hubs, args.seed)
 
-    # ── run ───────────────────────────────────────────────────────────────────
     ckpt_dir = os.path.join(args.ckpt_dir, args.exp, args.algo, args.task)
     results_dir = os.path.join(args.results_dir, args.exp, args.algo, args.task)
     os.makedirs(results_dir, exist_ok=True)
@@ -327,7 +349,7 @@ def main():
         )
 
     elif args.algo == "fl":
-        all_clients = clients + hubs  # treat all as FL clients
+        all_clients = clients + hubs
         history = run_fl(
             n_cycles=args.n_cycles,
             clients=all_clients,
@@ -376,7 +398,6 @@ def main():
     total = time.time() - t0
     print(f"\nDone in {total/60:.1f}m. Cycles: {len(history)} eval points.")
 
-    # ── save results ──────────────────────────────────────────────────────────
     result = {
         "exp": args.exp, "algo": args.algo, "task": args.task,
         "n_nodes": args.n_nodes, "n_hubs": args.n_hubs,
@@ -392,62 +413,6 @@ def main():
         json.dump(result, f, indent=2)
     print(f"Results → {out_path}")
     print(f"Final accuracy: {result['final_acc']:.4f}")
-
-
-def _run_generic(
-    condition: str,
-    n_cycles: int,
-    clients: list,
-    test_loader,
-    eval_every: int,
-    ckpt_dir: str,
-    local_epochs: int,
-    failure_schedule: dict,
-    ring,
-):
-    """Generic loop for epidemic and epidemic-ring (not in runner.py)."""
-    from src.evaluation.metrics import evaluate_all
-
-    os.makedirs(ckpt_dir, exist_ok=True)
-    ckpt_path = os.path.join(ckpt_dir, "ckpt.pt")
-
-    start_cycle = 0
-    history = []
-    if os.path.exists(ckpt_path):
-        ckpt = torch.load(ckpt_path, map_location="cpu")
-        for c in clients:
-            if c.id in ckpt["node_states"]:
-                c.model.load_state_dict(ckpt["node_states"][c.id])
-        start_cycle = ckpt["cycle"] + 1
-        history = ckpt["history"]
-        print(f"  [resume] {condition} from cycle {start_cycle}")
-
-    t0 = time.time()
-    for cycle in range(start_cycle, n_cycles):
-        if failure_schedule and cycle in failure_schedule:
-            dummy_hubs = []
-            dummy_hub_ids = []
-            import networkx as nx_local
-            clients, dummy_hubs, dummy_hub_ids, _ = failure_schedule[cycle](
-                clients, dummy_hubs, dummy_hub_ids, nx_local.Graph()
-            )
-
-        run_epidemic_cycle(clients, local_epochs=local_epochs, ring=ring)
-
-        if cycle % eval_every == 0:
-            acc = evaluate_all(clients, test_loader)
-            elapsed = time.time() - t0
-            cycles_done = cycle - start_cycle + 1
-            eta = (elapsed / cycles_done) * (n_cycles - cycle - 1)
-            print(f"  cycle={cycle:4d} | {condition:14s} | acc={acc:.4f} | "
-                  f"alive={len(clients)} | eta={eta/60:.1f}m")
-            history.append((cycle, acc))
-            torch.save({
-                "cycle": cycle, "history": history,
-                "node_states": {c.id: c.get_state() for c in clients},
-            }, ckpt_path)
-
-    return history
 
 
 if __name__ == "__main__":

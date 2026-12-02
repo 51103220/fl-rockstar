@@ -3,7 +3,6 @@ __pycache__/
 *.pyo
 .pytest_cache/
 .ipynb_checkpoints/
-/results/
 /data/
 .env
 .venv/
