@@ -23,29 +23,19 @@ def run_heal_cycle(
     n_sends: int = 2,
     local_epochs: int = 3,
 ) -> None:
-    """One complete HEAL training cycle (Algorithms 1 + 2).
-
-    Hub local training (Imp. 1) is controlled per-hub via hub.hub_local_epochs,
-    set at construction time — no extra parameter needed here.
-    """
-    # Step 1 — local training
     client_models = {c.id: c.train_local(epochs=local_epochs) for c in clients}
 
-    # Step 2 — each client pushes to random subset of hubs
     for c in clients:
         chosen = random.sample(hubs, k=min(n_sends, len(hubs)))
         for hub in chosen:
             hub.receive_from_client(client_models[c.id])
 
-    # Step 3 — each hub aggregates its client submissions
     hub_local = [hub.aggregate_clients() for hub in hubs]
 
-    # Step 4 — hub-to-hub exchange
     for i, hub in enumerate(hubs):
         other = [m for j, m in enumerate(hub_local) if j != i]
         hub.aggregate_hubs(other)
 
-    # Step 5 — hubs broadcast to clients
     for c in clients:
         chosen = random.sample(hubs, k=min(n_sends, len(hubs)))
         c.receive_global([hub.get_state() for hub in chosen])
@@ -56,7 +46,6 @@ def run_ring_cycle(
     ring_graph: nx.Graph,
     local_epochs: int = 3,
 ) -> None:
-    """One cycle of static-ring DFL — Condition A baseline."""
     local_models = {c.id: c.train_local(epochs=local_epochs) for c in clients}
     alive_ids = set(local_models.keys())
 
@@ -68,11 +57,9 @@ def run_ring_cycle(
         ]
         if neighbors:
             c.receive_global(neighbors)
-        # isolated nodes: model unchanged (worst case for convergence)
 
 
 def run_gossip_cycle(clients: List[HealClient], local_epochs: int = 3) -> None:
-    """One cycle of gossip learning — Condition B baseline."""
     local_models = {c.id: c.train_local(epochs=local_epochs) for c in clients}
     alive = list(clients)
 
@@ -121,11 +108,6 @@ def run_simulation(
     ckpt_dir: str = "checkpoints",
     local_epochs: int = 3,
 ) -> List[Tuple[int, float]]:
-    """
-    condition: 'heal' | 'ring' | 'gossip'
-    Saves a checkpoint after every eval. Resumes automatically if one exists.
-    Returns list of (cycle, avg_accuracy).
-    """
     all_nodes = (clients + hubs) if condition == "heal" else clients
     ckpt = _ckpt_path(condition, ckpt_dir)
     start_cycle = 0
@@ -133,7 +115,7 @@ def run_simulation(
 
     if os.path.exists(ckpt):
         start_cycle, history = _load_ckpt(ckpt, all_nodes, getattr(all_nodes[0], "device", "cpu"))
-        start_cycle += 1  # resume from next cycle
+        start_cycle += 1
 
     t_start = time.time()
 

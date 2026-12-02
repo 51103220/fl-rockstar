@@ -3,20 +3,15 @@ import torch.nn as nn
 
 
 class LeNet5(nn.Module):
-    """
-    LeNet5 for 28x28 grayscale (MNIST). ~60K params.
-    Matches paper: 2 conv layers + 3 FC layers.
-    """
-
     def __init__(self, num_classes: int = 10):
         super().__init__()
         self.features = nn.Sequential(
-            nn.Conv2d(1, 6, kernel_size=5, padding=2),  # 28x28 -> 28x28
+            nn.Conv2d(1, 6, kernel_size=5, padding=2),
             nn.Tanh(),
-            nn.AvgPool2d(2, 2),                          # 28x28 -> 14x14
-            nn.Conv2d(6, 16, kernel_size=5),             # 14x14 -> 10x10
+            nn.AvgPool2d(2, 2),
+            nn.Conv2d(6, 16, kernel_size=5),
             nn.Tanh(),
-            nn.AvgPool2d(2, 2),                          # 10x10 -> 5x5
+            nn.AvgPool2d(2, 2),
         )
         self.classifier = nn.Sequential(
             nn.Flatten(),
@@ -32,8 +27,6 @@ class LeNet5(nn.Module):
 
 
 class LogisticRegression(nn.Module):
-    """Logistic regression for Spambase (57 features, binary)."""
-
     def __init__(self, in_features: int = 57, num_classes: int = 2):
         super().__init__()
         self.fc = nn.Linear(in_features, num_classes)

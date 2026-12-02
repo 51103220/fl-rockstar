@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""
-Plot results from all 40 experiments.
-Reproduces Figure 4 and Table 2 from the HEAL paper.
-
-Usage:
-  python scripts/plot_results.py --results-dir ./results/full_reproduction
-  python scripts/plot_results.py --results-dir ./results --exp e1
-"""
 import argparse
 import json
 import os
@@ -96,7 +88,6 @@ def plot_accuracy_curves(df: pd.DataFrame, exp: str, task: str, out_dir: str, zo
     ax.grid(True, alpha=0.3)
 
     if zoom and all_accs:
-        # Zoom to [floor(min - 5% margin), ceil(max + 1% margin)]
         lo = max(0.0, min(all_accs) - 0.05)
         hi = min(1.0, max(all_accs) + 0.01)
         lo = np.floor(lo * 100) / 100
@@ -105,12 +96,9 @@ def plot_accuracy_curves(df: pd.DataFrame, exp: str, task: str, out_dir: str, zo
         ax.yaxis.set_major_locator(ticker.MultipleLocator(0.05))
         ax.yaxis.set_minor_locator(ticker.MultipleLocator(0.01))
 
-        # Inset zoomed to HEAL vs FL only
         heal_data = plot_data.get("heal")
         fl_data   = plot_data.get("fl")
         if heal_data and fl_data:
-            # Place inset in axes-fraction coords: [left, bottom, width, height]
-            # Start at 0.13 left to clear the y-axis tick labels
             axins = fig.add_axes([0.22, 0.52, 0.38, 0.33])
             heal_late = [a for c, a in zip(*heal_data) if c >= 100]
             fl_late   = [a for c, a in zip(*fl_data)   if c >= 100]
@@ -141,7 +129,6 @@ def plot_accuracy_curves(df: pd.DataFrame, exp: str, task: str, out_dir: str, zo
         ax.set_ylim(0, 1.05)
 
     if zoom and all_accs:
-        # ... inset handling below, so skip tight_layout to avoid label overlap
         fig.subplots_adjust(left=0.10, right=0.97, top=0.93, bottom=0.10)
     else:
         plt.tight_layout()

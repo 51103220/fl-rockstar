@@ -9,11 +9,6 @@ def build_elevator_topology(
     n_hubs: int = 5,
     seed: int = 42,
 ) -> Tuple[nx.Graph, List[int]]:
-    """
-    Elevator overlay (diameter = 2):
-    - h hub nodes connected to ALL other nodes
-    - non-hub nodes have sparse random peer connections (degree ~3)
-    """
     random.seed(seed)
     G = nx.Graph()
     G.add_nodes_from(range(n_nodes))
@@ -35,12 +30,10 @@ def build_elevator_topology(
 
 
 def build_ring_topology(n_nodes: int = 100) -> Tuple[nx.Graph, List[int]]:
-    """Static ring — Condition A baseline (no healing)."""
     return nx.cycle_graph(n_nodes), []
 
 
 def build_gossip_topology(n_nodes: int = 100) -> Tuple[nx.Graph, List[int]]:
-    """Complete graph used for gossip pairing — Condition B baseline."""
     return nx.complete_graph(n_nodes), []
 
 
@@ -50,11 +43,6 @@ def heal_recover_hubs(
     failed_ids: List[int],
     n_hubs: int = 5,
 ) -> Tuple[nx.Graph, List[int]]:
-    """
-    Re-elect hubs after failures using Elevator self-election:
-    highest-degree surviving nodes become new hubs.
-    New hubs connect to ALL surviving nodes (restores diameter=2).
-    """
     for f in list(failed_ids):
         if f in G:
             G.remove_node(f)

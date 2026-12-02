@@ -7,8 +7,6 @@ from torch.utils.data import DataLoader
 
 
 class HealClient:
-    """HEAL Algorithm 2 — client node."""
-
     def __init__(
         self,
         node_id: int,
@@ -29,11 +27,9 @@ class HealClient:
         self.criterion = nn.CrossEntropyLoss()
 
     def get_state(self) -> dict:
-        """Return a {key: tensor} snapshot kept on the model's device."""
         return {k: v.clone() for k, v in self.model.state_dict().items()}
 
     def train_local(self, epochs: int = 1) -> dict:
-        """Algorithm 2, Step 1: local training. Returns state dict (no deepcopy)."""
         self.model.train()
         for _ in range(epochs):
             for X, y in self.data_loader:
@@ -45,7 +41,6 @@ class HealClient:
         return self.get_state()
 
     def receive_global(self, hub_states: List[dict]) -> None:
-        """Algorithm 2, Steps 4–5: average state dicts received from hubs."""
         if not hub_states:
             return
         avg_sd = {}
@@ -55,26 +50,15 @@ class HealClient:
 
 
 class HealHub(HealClient):
-    """HEAL Algorithm 1 — hub node (aggregator)."""
-
     def __init__(self, *args, hub_local_epochs: int = 0, **kwargs):
         super().__init__(*args, **kwargs)
         self._client_models: List[dict] = []
-        # hub_local_epochs > 0 enables Imp. 1: hub trains on its own data
-        # before aggregating, so its own gradient is included in the FedAvg.
         self.hub_local_epochs = hub_local_epochs
 
     def receive_from_client(self, state: dict) -> None:
-        """Algorithm 1, Step 1: buffer an incoming client state dict."""
         self._client_models.append(state)
 
     def aggregate_clients(self) -> dict:
-        """Algorithm 1, Step 2: FedAvg over buffered client state dicts.
-
-        Imp. 1: when hub_local_epochs > 0, the hub first trains locally and
-        includes its own updated state in the average alongside the clients,
-        biasing aggregation toward a wider class distribution.
-        """
         all_models = list(self._client_models)
 
         if self.hub_local_epochs > 0:
@@ -92,7 +76,6 @@ class HealHub(HealClient):
         return self.get_state()
 
     def aggregate_hubs(self, other_hub_states: List[dict]) -> None:
-        """Algorithm 1, Step 5: average own model with peer hub state dicts."""
         all_states = [self.get_state()] + other_hub_states
         avg_sd = {}
         for key in all_states[0]:

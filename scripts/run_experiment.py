@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-"""
-Main entry point for all 40 HEAL reproduction experiments.
-
-Usage:
-  # Full Kyma run (100 nodes, 1000 cycles)
-  python scripts/run_experiment.py --exp e1 --algo heal --task mnist \
-      --n-nodes 100 --n-cycles 1000
-
-  # Quick local test (10 nodes, 30 cycles, 2 hubs)
-  python scripts/run_experiment.py --exp e1 --algo heal --task mnist --quick
-
-  # Custom local run
-  python scripts/run_experiment.py --exp e1 --algo heal --task mnist \
-      --n-nodes 10 --n-hubs 2 --n-cycles 30 --eval-every 5
-
-Experiments:
-  e1  Crash-free
-  e2  20% random node crash at cycle 100
-  e3  All 5 hubs crash at cycle 100 (hub re-election)
-  e4  10% churn every 50 cycles
-
-Algorithms:
-  heal          Hub-Enhanced Adaptive Learning (paper)
-  fl            Federated Learning (FedAvg, star topology)
-  gossip        Gossip Learning (random pairwise)
-  epidemic      Epidemic Learning (push-pull gossip)
-  epidemic-ring Epidemic Learning on ring topology
-"""
 import argparse
 import json
 import os
@@ -39,7 +11,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import torch
 import networkx as nx
 
-# Limit CPU threads — simulation is single-threaded; PyTorch defaults to all cores
 torch.set_num_threads(2)
 torch.set_num_interop_threads(1)
 

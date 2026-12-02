@@ -22,7 +22,6 @@ def evaluate_model(
 
 
 def evaluate_all(nodes: list, test_loader: DataLoader, device: str = "cpu", sample: int = 10) -> float:
-    """Average accuracy across nodes. Prefers HealHub nodes (global model); falls back to random sample."""
     from src.simulation.heal_node import HealHub
     hubs = [n for n in nodes if isinstance(n, HealHub)]
     subset = hubs if hubs else nodes[:sample]
@@ -34,10 +33,6 @@ def compute_recovery_metrics(
     history: List[Tuple[int, float]],
     failure_cycle: int,
 ) -> Dict:
-    """
-    Computes pre-failure accuracy, max drop, recovery cycle, and cycles-to-recover
-    from an accuracy history list of (cycle, acc) tuples.
-    """
     pre = next(
         (acc for cyc, acc in history if cyc == failure_cycle - 10), None
     )

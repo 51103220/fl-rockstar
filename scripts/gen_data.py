@@ -1,21 +1,8 @@
 #!/usr/bin/env python3
-"""
-Pre-split MNIST and Spambase for all nodes and save to disk.
-Used by the k8s gen-data job so each experiment job reads pre-split data
-instead of downloading and splitting on every pod.
-
-Usage:
-  python scripts/gen_data.py --data-dir /data --n-nodes 100
-  python scripts/gen_data.py --data-dir /data --n-nodes 100 --quick   # 10 nodes
-
-The saved file: {data_dir}/{task}_split_n{n_nodes}_s{shards}.pt
-Shape: dict with keys 'node_loaders_data', 'test_data', 'n_nodes', 'shards_per_node'
-"""
 import argparse
 import os
 import sys
 
-# repo root on path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import torch

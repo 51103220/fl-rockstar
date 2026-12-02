@@ -17,10 +17,6 @@ def inject_crash(
     n_hubs: int = 5,
     seed: Optional[int] = None,
 ) -> Tuple[List[HealClient], List[HealHub], List[int], nx.Graph]:
-    """
-    Kill crash_rate fraction of all nodes in one shot.
-    Triggers hub re-election if any hubs are among the victims.
-    """
     if seed is not None:
         random.seed(seed)
 
@@ -36,7 +32,6 @@ def inject_crash(
         G, [h.id for h in surviving_hubs], list(victim_ids), n_hubs=n_hubs
     )
 
-    # Promote newly elected hubs from surviving client pool
     promoted_ids = set(new_hub_ids) - {h.id for h in surviving_hubs}
     new_hub_objects: List[HealHub] = []
     remaining_clients: List[HealClient] = []
@@ -58,10 +53,9 @@ def inject_hub_crash(
     G: nx.Graph,
     n_hubs: int = 5,
 ) -> Tuple[List[HealClient], List[HealHub], List[int], nx.Graph]:
-    """Kill ALL current hubs — tests worst-case hub failure scenario (E3)."""
     return inject_crash(
         clients, hubs, hub_ids, G,
-        crash_rate=1.0,   # will be overridden to remove only hubs
+        crash_rate=1.0,
         n_hubs=n_hubs,
     )
 
@@ -76,10 +70,6 @@ def inject_churn(
     churn_rate: float = 0.10,
     n_hubs: int = 5,
 ) -> Tuple[List[HealClient], List[HealHub], List[int], nx.Graph]:
-    """
-    Replace churn_rate fraction of client nodes with fresh cold-start nodes.
-    New nodes receive the current global model from random hubs.
-    """
     n_replace = max(1, int(len(clients) * churn_rate))
     departing = random.sample(clients, min(n_replace, len(clients)))
     departing_ids = {c.id for c in departing}

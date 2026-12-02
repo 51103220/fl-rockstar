@@ -20,12 +20,6 @@ def make_noniid_mnist(
     seed: int = 42,
     data_root: str = "./data",
 ) -> Tuple[Dict[int, DataLoader], DataLoader]:
-    """
-    Shard-based non-IID MNIST split.
-
-    shards_per_node=2 → highly heterogeneous (2 digits per node)
-    shards_per_node=5 → moderate heterogeneity
-    """
     random.seed(seed)
     torch.manual_seed(seed)
 

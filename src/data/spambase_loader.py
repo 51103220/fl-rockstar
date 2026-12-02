@@ -13,7 +13,6 @@ def _num_workers() -> int:
 
 
 def _load_spambase(data_root: str) -> Tuple[np.ndarray, np.ndarray]:
-    """Load Spambase CSV. Downloads from UCI if not present."""
     path = os.path.join(data_root, "spambase.data")
     if not os.path.exists(path):
         import urllib.request
@@ -33,10 +32,6 @@ def make_noniid_spambase(
     seed: int = 42,
     data_root: str = "./data",
 ) -> Tuple[Dict[int, DataLoader], DataLoader]:
-    """
-    Shard-based non-IID Spambase split (binary: spam=1, ham=0).
-    2 classes only — shards alternate spam/ham shards.
-    """
     random.seed(seed)
     torch.manual_seed(seed)
 
@@ -44,7 +39,6 @@ def make_noniid_spambase(
     scaler = StandardScaler()
     X = scaler.fit_transform(X).astype(np.float32)
 
-    # 80/20 train/test split
     n = len(X)
     rng = np.random.default_rng(seed)
     idx = rng.permutation(n)
