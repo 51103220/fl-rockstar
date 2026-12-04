@@ -1,3 +1,3 @@
-from .simple_cnn import SimpleCNN
+from .lenet5 import LeNet5, LogisticRegression
 
-__all__ = ["SimpleCNN"]
+__all__ = ["LeNet5", "LogisticRegression"]

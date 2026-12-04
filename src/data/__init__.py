@@ -1,3 +1,4 @@
-from .cifar10_loader import make_noniid_cifar10
+from .mnist_loader import make_noniid_mnist
+from .spambase_loader import make_noniid_spambase
 
-__all__ = ["make_noniid_cifar10"]
+__all__ = ["make_noniid_mnist", "make_noniid_spambase"]
