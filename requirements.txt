@@ -2,7 +2,7 @@
 torch>=2.2.0
 torchvision>=0.17.0
 
-# HuggingFace dataset (CIFAR-10 via uoft-cs/cifar10)
+# HuggingFace datasets (MNIST download)
 datasets>=2.19.0
 
 # Graph / topology
@@ -13,12 +13,6 @@ numpy>=1.26.0
 scipy>=1.12.0
 scikit-learn>=1.4.0
 
-# Notebook
-jupyter>=1.0.0
-notebook>=7.0.0
-ipykernel>=6.29.0
-ipywidgets>=8.1.0
-
 # Visualisation
 matplotlib>=3.8.0
 seaborn>=0.13.0
@@ -27,6 +21,3 @@ pandas>=2.2.0
 # Utilities
 tqdm>=4.66.0
 pyyaml>=6.0.1
-
-# FL baseline (optional — install separately if needed)
-# flwr>=1.8.0
