@@ -98,30 +98,9 @@ pytest tests/ -v
 ### Prerequisites
 
 - `kubectl` pointing at the target cluster
-- Docker with access to a container registry
+- Access to the container registry (jobs pull `python:3.11-slim` and clone the repo at runtime)
 
-### Environment variables
-
-| Variable | Default | Description |
-|---|---|---|
-| `REGISTRY` | `k8srepo.common.repositories.cloud.sap` | Container registry |
-| `IMAGE_NAME` | `fl-rockstar` | Image name |
-| `IMAGE_TAG` | `latest` | Image tag |
-| `NAMESPACE` | `keda` | Kubernetes namespace |
-
-### 1. Build and push the Docker image
-
-```bash
-export ARTIFACTORY_USER=your-user
-export ARTIFACTORY_TOKEN=your-token
-
-bash scripts/deploy_cloud.sh build-push
-
-# Override registry:
-REGISTRY=myregistry.example.com bash scripts/deploy_cloud.sh build-push
-```
-
-### 2. Deploy all 40 experiments
+### 1. Deploy all 40 experiments
 
 ```bash
 bash k8s/deploy.sh
@@ -136,7 +115,7 @@ This applies in order:
 3. `k8s/job-gen-data.yaml` — pre-generates non-IID data partitions
 4. `k8s/experiments/*.yaml` — 40 experiment jobs (5 algorithms × 4 experiments × 2 datasets)
 
-### 3. Monitor progress
+### 2. Monitor progress
 
 ```bash
 # Quick summary (done / total)
@@ -160,7 +139,7 @@ print('\n'.join(failed) if failed else 'No failed jobs')
 "
 ```
 
-### 4. Logs
+### 3. Logs
 
 Job name pattern: `heal-{exp}-{algo}-{task}` — e.g. `heal-e1-heal-mnist`
 
@@ -181,7 +160,7 @@ for job in $(kubectl get jobs -n "${NAMESPACE:-keda}" -o jsonpath='{.items[*].me
 done
 ```
 
-### 5. Inspect PVC results
+### 4. Inspect PVC results
 
 ```bash
 # Spin up a debug pod to browse the results volume
@@ -192,7 +171,7 @@ kubectl run pvc-inspector --rm -it --restart=Never \
 # Inside: ls /results/  |  find /results -name "results.json" | wc -l
 ```
 
-### 6. Collect results
+### 5. Collect results
 
 ```bash
 bash k8s/collect_results.sh
@@ -200,14 +179,14 @@ bash k8s/collect_results.sh
 
 Pulls all `results.json` files from `heal-results-pvc` to `./results/`.
 
-### 7. Plot
+### 6. Plot
 
 ```bash
 source .venv/bin/activate
 python scripts/plot_results.py --results-dir results/ --out-dir results/plots/
 ```
 
-### 8. Teardown
+### 7. Teardown
 
 ```bash
 # Delete jobs only (keep PVCs / data)
@@ -264,7 +243,6 @@ python scripts/run_experiment.py --exp e1 --algo heal --task mnist \
     --n-nodes 100 --n-hubs 5 --n-cycles 1000 --seed 42
 
 # Cloud (all 40 jobs in parallel on Kubernetes)
-bash scripts/deploy_cloud.sh build-push
 bash k8s/deploy.sh
 bash k8s/collect_results.sh
 python scripts/plot_results.py --results-dir results/ --out-dir results/plots/
