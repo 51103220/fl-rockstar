@@ -9,7 +9,7 @@ RUN_ID="${1:-$(date +%Y%m%d)}"
 LOCAL_RESULTS="./results/${RUN_ID}"
 mkdir -p "$LOCAL_RESULTS"
 
-echo "=== Collecting results from Kyma PVC → ${LOCAL_RESULTS} ==="
+echo "=== Collecting results from Kubernetes PVC → ${LOCAL_RESULTS} ==="
 
 kubectl run results-collector \
   --image=docker-hub.common.repositories.cloud.sap/library/busybox \

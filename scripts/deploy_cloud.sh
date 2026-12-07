@@ -21,7 +21,7 @@ case "${1:-help}" in
     ;;
 
   deploy)
-    echo "Deploying to Kyma namespace: ${NS} (exp=${EXP})..."
+    echo "Deploying to namespace: ${NS} (exp=${EXP})..."
     bash "${REPO_ROOT}/k8s/deploy.sh" "${EXP}"
     ;;
 
@@ -46,7 +46,7 @@ case "${1:-help}" in
     echo "Usage: $0 {build-push|deploy [exp]|status|logs <job-name>|teardown}"
     echo ""
     echo "  build-push          Build Docker image and push to registry"
-    echo "  deploy [e1|e2|all]  Deploy experiment jobs to Kyma (default: all)"
+    echo "  deploy [e1|e2|all]  Deploy experiment jobs to Kubernetes (default: all)"
     echo "  status              Show job status"
     echo "  logs <job-name>     Stream logs from a job"
     echo "  teardown            Delete all resources in namespace"

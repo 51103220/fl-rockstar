@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the full FL reproduction pipeline to Kyma
+# Deploy the full FL reproduction pipeline to Kubernetes
 # Usage: bash k8s/deploy.sh [e1|e2|e3|e4|all]
 #        bash scripts/deploy_cloud.sh deploy [e1|e2|e3|e4|all]
 set -euo pipefail
