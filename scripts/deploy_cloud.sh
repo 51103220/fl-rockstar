@@ -1,19 +1,20 @@
 set -euo pipefail
 
-# Always resolve paths relative to repo root, not scripts/
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-REGISTRY="k8srepo.common.repositories.cloud.sap"
-IMAGE="${REGISTRY}/fl-rockstar:latest"
-NS="keda"
+REGISTRY="${REGISTRY:-k8srepo.common.repositories.cloud.sap}"
+IMAGE_NAME="${IMAGE_NAME:-fl-rockstar}"
+IMAGE_TAG="${IMAGE_TAG:-latest}"
+IMAGE="${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+NS="${NAMESPACE:-keda}"
 EXP="${2:-all}"
 
 case "${1:-help}" in
   build-push)
-    echo "Building image and pushing to Artifactory..."
+    echo "Building image and pushing to ${REGISTRY}..."
     : "${ARTIFACTORY_USER:?Set ARTIFACTORY_USER}"
     : "${ARTIFACTORY_TOKEN:?Set ARTIFACTORY_TOKEN}"
-    echo "${ARTIFACTORY_TOKEN}" | docker login k8srepo.common.repositories.cloud.sap \
+    echo "${ARTIFACTORY_TOKEN}" | docker login "${REGISTRY}" \
       --username "${ARTIFACTORY_USER}" --password-stdin
     docker build -f "${REPO_ROOT}/Dockerfile" -t "${IMAGE}" "${REPO_ROOT}"
     docker push "${IMAGE}"
@@ -44,11 +45,17 @@ case "${1:-help}" in
   *)
     echo "Usage: $0 {build-push|deploy [exp]|status|logs <job-name>|teardown}"
     echo ""
-    echo "  build-push          Build Docker image and push to Artifactory"
+    echo "  build-push          Build Docker image and push to registry"
     echo "  deploy [e1|e2|all]  Deploy experiment jobs to Kyma (default: all)"
     echo "  status              Show job status"
     echo "  logs <job-name>     Stream logs from a job"
     echo "  teardown            Delete all resources in namespace"
+    echo ""
+    echo "Environment variables (override defaults):"
+    echo "  REGISTRY     Container registry  (default: k8srepo.common.repositories.cloud.sap)"
+    echo "  IMAGE_NAME   Image name          (default: fl-rockstar)"
+    echo "  IMAGE_TAG    Image tag           (default: latest)"
+    echo "  NAMESPACE    Kubernetes namespace (default: keda)"
     exit 1
     ;;
 esac

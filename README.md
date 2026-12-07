@@ -21,7 +21,6 @@ Reproduction of the HEAL federated learning algorithm on Kubernetes environment,
 bash scripts/run_local.sh
 ```
 
-
 **Single algorithm:**
 ```bash
 bash scripts/run_local.sh --exp e1 --algo heal --task mnist
@@ -91,15 +90,24 @@ python scripts/plot_results.py --results-dir ./results --out-dir ./results/plots
 source .venv/bin/activate
 pytest tests/ -v
 ```
+
 ---
 
-## Cloud Deployment (with Kubernetes)
-
+## Cloud Deployment (Kubernetes)
 
 ### Prerequisites
 
 - `kubectl` pointing at the target cluster
-- A Docker artifactory
+- Docker with access to a container registry
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `REGISTRY` | `k8srepo.common.repositories.cloud.sap` | Container registry |
+| `IMAGE_NAME` | `fl-rockstar` | Image name |
+| `IMAGE_TAG` | `latest` | Image tag |
+| `NAMESPACE` | `keda` | Kubernetes namespace |
 
 ### 1. Build and push the Docker image
 
@@ -108,29 +116,83 @@ export ARTIFACTORY_USER=your-user
 export ARTIFACTORY_TOKEN=your-token
 
 bash scripts/deploy_cloud.sh build-push
-```
 
+# Override registry:
+REGISTRY=myregistry.example.com bash scripts/deploy_cloud.sh build-push
+```
 
 ### 2. Deploy all 40 experiments
 
 ```bash
 bash k8s/deploy.sh
+
+# Single experiment only:
+bash k8s/deploy.sh e1
 ```
 
 This applies in order:
-1. `k8s/namespace.yaml` — creates namespace; eg: `keda`
+1. `k8s/namespace.yaml` — creates namespace
 2. `k8s/pvc.yaml` — 3 PVCs: `heal-data-pvc` (5Gi), `heal-checkpoints-pvc` (10Gi), `heal-results-pvc` (5Gi), all ReadWriteMany
 3. `k8s/job-gen-data.yaml` — pre-generates non-IID data partitions
 4. `k8s/experiments/*.yaml` — 40 experiment jobs (5 algorithms × 4 experiments × 2 datasets)
 
-
 ### 3. Monitor progress
 
 ```bash
+# Quick summary (done / total)
 bash k8s/status.sh
+
+# Detailed job table
+kubectl get jobs -n "${NAMESPACE:-keda}" \
+  -o custom-columns="JOB:.metadata.name,ACTIVE:.status.active,SUCCEEDED:.status.succeeded,FAILED:.status.failed,START:.status.startTime" \
+  --sort-by=.metadata.name
+
+# Jobs currently running
+kubectl get jobs -n "${NAMESPACE:-keda}" --field-selector=status.active=1
+
+# Failed jobs
+kubectl get jobs -n "${NAMESPACE:-keda}" -o json \
+  | python3 -c "
+import json, sys
+jobs = json.load(sys.stdin)['items']
+failed = [j['metadata']['name'] for j in jobs if j.get('status', {}).get('failed', 0) > 0]
+print('\n'.join(failed) if failed else 'No failed jobs')
+"
 ```
 
-### 4. Collect results
+### 4. Logs
+
+Job name pattern: `heal-{exp}-{algo}-{task}` — e.g. `heal-e1-heal-mnist`
+
+```bash
+# Follow live
+kubectl logs -f job/heal-e1-heal-mnist -n "${NAMESPACE:-keda}"
+
+# Last 100 lines
+kubectl logs job/heal-e1-heal-mnist -n "${NAMESPACE:-keda}" --tail=100
+
+# Stream all running pods (requires stern)
+stern -n "${NAMESPACE:-keda}" "heal-" --tail=20
+
+# Dump all job logs to local files
+mkdir -p logs
+for job in $(kubectl get jobs -n "${NAMESPACE:-keda}" -o jsonpath='{.items[*].metadata.name}'); do
+  kubectl logs job/$job -n "${NAMESPACE:-keda}" > logs/$job.log 2>&1
+done
+```
+
+### 5. Inspect PVC results
+
+```bash
+# Spin up a debug pod to browse the results volume
+kubectl run pvc-inspector --rm -it --restart=Never \
+  --image=busybox -n "${NAMESPACE:-keda}" \
+  --overrides='{"spec":{"volumes":[{"name":"r","persistentVolumeClaim":{"claimName":"heal-results-pvc"}}],"containers":[{"name":"pvc-inspector","image":"busybox","command":["sh"],"stdin":true,"tty":true,"volumeMounts":[{"mountPath":"/results","name":"r"}]}]}}' \
+  -- sh
+# Inside: ls /results/  |  find /results -name "results.json" | wc -l
+```
+
+### 6. Collect results
 
 ```bash
 bash k8s/collect_results.sh
@@ -138,14 +200,72 @@ bash k8s/collect_results.sh
 
 Pulls all `results.json` files from `heal-results-pvc` to `./results/`.
 
-### 5. Plot
+### 7. Plot
 
 ```bash
 source .venv/bin/activate
 python scripts/plot_results.py --results-dir results/ --out-dir results/plots/
 ```
 
-### 6. Delete
+### 8. Teardown
 
 ```bash
-bash k8s/teardown.sh          # delete everything including PVCs
+# Delete jobs only (keep PVCs / data)
+kubectl delete jobs -n "${NAMESPACE:-keda}" --all
+
+# Full teardown (deletes everything including PVCs)
+bash k8s/teardown.sh
+```
+
+### Troubleshooting
+
+| Symptom | Command |
+|---|---|
+| Job stuck in Pending | `kubectl describe pod <pod> -n <ns>` → check Events for scheduling errors |
+| OOMKilled | `kubectl describe pod <pod> -n <ns>` → look for `OOMKilled`; increase memory limit in YAML |
+| ImagePullBackOff | `kubectl describe pod <pod> -n <ns>` → check image name / registry credentials |
+| PVC not bound | `kubectl describe pvc -n <ns>` → check StorageClass availability |
+| Job failed, retry | `kubectl delete job <name> -n <ns> && kubectl apply -f k8s/experiments/<name>.yaml` |
+
+---
+
+## Project Structure
+
+```
+fl-rockstar/
+├── src/
+│   ├── data/          # MNIST and Spambase non-IID loaders
+│   ├── model/         # LeNet-5, Logistic Regression
+│   ├── simulation/    # HealClient, HealHub, run_simulation
+│   ├── topology/      # Elevator, Ring, Gossip topology builders
+│   ├── failures/      # Crash and churn injectors
+│   └── evaluation/    # Accuracy metrics
+├── scripts/
+│   ├── run_experiment.py   # single experiment runner
+│   ├── run_local.sh        # local quick-test entry point
+│   ├── deploy_cloud.sh     # Docker build/push + kubectl helpers
+│   ├── gen_data.py         # pre-generate data for k8s pods
+│   └── plot_results.py     # generate accuracy plots
+├── k8s/               # Kubernetes manifests and deploy scripts
+├── notebooks/         # Exploratory notebooks (00–02)
+├── tests/             # pytest unit tests
+└── results/           # experiment outputs (gitignored except structure)
+```
+
+---
+
+## Reproducing Paper Results
+
+Full reproduction (100 nodes, 1000 cycles, all algorithms and datasets):
+
+```bash
+# Local (slow — use for single runs)
+python scripts/run_experiment.py --exp e1 --algo heal --task mnist \
+    --n-nodes 100 --n-hubs 5 --n-cycles 1000 --seed 42
+
+# Cloud (all 40 jobs in parallel on Kubernetes)
+bash scripts/deploy_cloud.sh build-push
+bash k8s/deploy.sh
+bash k8s/collect_results.sh
+python scripts/plot_results.py --results-dir results/ --out-dir results/plots/
+```

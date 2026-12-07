@@ -1,4 +1,3 @@
-#!/usr/bin/env bash
 # run_local.sh — set up venv and run quick local experiments
 # Usage:
 #   bash scripts/run_local.sh                          # runs all quick tests
@@ -45,8 +44,6 @@ setup_venv() {
         log "Virtual environment already exists at $VENV_DIR"
     fi
 
-    # Activate
-    # shellcheck disable=SC1091
     source "$VENV_DIR/bin/activate"
     PYTHON="$VENV_DIR/bin/python"
 
@@ -56,12 +53,10 @@ setup_venv() {
     # Core deps from requirements.txt
     pip install --quiet -r "$REPO_ROOT/requirements.txt"
 
-    # Extra deps for full reproduction (not in base requirements.txt)
     pip install --quiet scikit-learn matplotlib seaborn pandas
 
-    # Optional: Flower for FL baseline (skip if install fails)
     pip install --quiet flwr 2>/dev/null || \
-        log "  [warn] flwr not installed — FL baseline will use built-in FedAvg"
+        log "[warn] flwr not installed"
 
     log "Setup complete."
 }
@@ -95,7 +90,7 @@ cd "$REPO_ROOT"
 setup_venv
 
 if $SETUP_ONLY; then
-    log "Setup done. Activate with: source $VENV_DIR/bin/activate"
+    log "Setup done."
     exit 0
 fi
 
@@ -122,10 +117,6 @@ if [[ -n "$EXP" && -n "$ALGO" ]]; then
     # Single specified run
     run_quick "$EXP" "$ALGO" "$TASK"
 elif $RUN_ALL; then
-    # Full quick suite: all algorithms × E1 + E2, both tasks
-    log "Running full quick suite (10 nodes, 30 cycles each)..."
-    log "This takes ~3-5 min per run. HEAL and FL are slowest."
-    echo ""
 
     for task in mnist spambase; do
         log "=== Task: $task ==="
@@ -139,16 +130,8 @@ elif $RUN_ALL; then
     done
 fi
 
-# Plot whatever results exist
 log "Generating plots..."
 "$PYTHON" scripts/plot_results.py --results-dir ./results 2>/dev/null || \
-    log "  [skip] No results yet or matplotlib missing."
+    log " [skip] No results yet."
 
-log ""
 log "Done. Results in ./results/  |  Plots in ./results/plots/"
-log ""
-log "To activate the venv manually:"
-log "  source $VENV_DIR/bin/activate"
-log ""
-log "Full Kyma run (100 nodes, 1000 cycles):"
-log "  bash k8s/deploy.sh"
